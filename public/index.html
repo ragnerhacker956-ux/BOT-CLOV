@@ -1,0 +1,103 @@
+<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cyber-Force Bot</title>
+<style>
+:root{color-scheme:dark;--fundo:#05070c;--caixa:#0c121d;--texto:#eef4ff;--linha:#1d3a66;--verde:#0a6fe8}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{font:16px/1.5 system-ui,sans-serif;background:var(--fundo);color:var(--texto);max-width:34rem;margin:auto;padding:1rem}
+section,details,nav~div{background:var(--caixa);border:1px solid var(--linha);border-radius:10px;padding:1rem;margin-bottom:1rem}
+h1{font-size:1.5rem}h2{font-size:1.1rem;margin:0 0 .5rem}label{display:block;margin-top:.75rem}
+input,textarea,button{font:inherit;color:inherit;background:transparent;border:1px solid var(--linha);border-radius:6px;padding:.6rem;width:100%;margin-top:.25rem}
+textarea{min-height:5rem}input[type=checkbox]{width:auto;margin-right:.4rem}
+button{cursor:pointer}.principal,nav .atual{background:var(--verde);border-color:var(--verde);color:#fff}
+nav{display:flex;gap:.5rem;margin-bottom:1rem}fieldset{border:1px solid var(--linha);border-radius:6px;margin:.75rem 0 0}
+img{display:block;width:16rem;max-width:100%;margin:1rem auto}#aviso{position:fixed;left:1rem;right:1rem;bottom:1rem;background:#000;color:#fff;padding:.75rem;border-radius:6px;text-align:center}
+</style>
+<header><img src="logo.jpg" alt="Logótipo Cyber-Force" style="border-radius:50%;width:11rem"><h1 style="text-align:center;font-style:italic;text-transform:uppercase">Cyber-<span style="color:#1e90ff">Force</span> Bot</h1></header>
+
+<section id="login">
+<h2>Entrar na conta</h2>
+<label>Email<input id="email" type="email"></label>
+<label>Senha do painel (mínimo 8, não use a do Gmail)<input id="senha" type="password"></label>
+<button class="principal" onclick="acesso('entrar')">Entrar</button>
+<button onclick="acesso('registar')">Criar conta nova</button>
+</section>
+
+<main id="painel" hidden>
+<p id="info"></p>
+<nav><button data-aba="ligacao">1. Ligação</button><button data-aba="menu">2. Menu</button><button data-aba="grupos">3. Grupos</button></nav>
+<div data-painel="ligacao">
+<h2>Ligar o WhatsApp</h2>
+<p>Clique em ligar. No telemóvel, abra WhatsApp, Dispositivos ligados, Ligar um dispositivo e leia o código.</p>
+<img id="qr" alt="Código QR" hidden>
+<button class="principal" id="btLigar" onclick="api('ligar',{}).then(ver).catch(erro)">Ligar WhatsApp</button>
+<button id="btDesligar" onclick="api('desligar',{}).then(ver).catch(erro)">Desligar WhatsApp</button>
+</div>
+<div data-painel="menu">
+<h2>Respostas automáticas</h2>
+<label>Saudação<textarea id="saudacao"></textarea></label><div id="opcoes"></div>
+<button onclick="opcao()">Adicionar opção</button><button class="principal" onclick="gravar()">Guardar menu</button>
+</div>
+<div data-painel="grupos">
+<h2>Grupos</h2>
+<label><input type="checkbox" id="ligado">Ativar o bot nos grupos</label>
+<label><input type="checkbox" id="antilink">Apagar links (o número tem de ser admin)</label>
+<label>Mensagem de boas-vindas. {nome} é a pessoa, {grupo} é o grupo<textarea id="boasVindas"></textarea></label>
+<label>Despedida (vazio = desligada)<textarea id="despedida"></textarea></label>
+<label>Palavras proibidas, separadas por vírgulas<input id="palavras"></label>
+<label>Regras<textarea id="regras"></textarea></label>
+<button class="principal" onclick="gravarGrupo()">Guardar grupos</button>
+<p>Envie !menu num chat ou grupo para ver todos os comandos.</p>
+</div>
+</main>
+
+<details id="admin" hidden><summary>Administrador (só o vendedor)</summary>
+<label>Chave de administrador<input id="chave" type="password"></label>
+<button onclick="clientes()">Ver clientes</button><div id="lista"></div></details>
+<div id="aviso" role="status" hidden></div>
+<script>
+const $=id=>document.getElementById(id)
+let tempo
+function avisar(t){$('aviso').textContent=t;$('aviso').hidden=false;clearTimeout(tempo);tempo=setTimeout(()=>$('aviso').hidden=true,4000)}
+const erro=e=>avisar(e.message)
+async function api(rota,corpo){
+  const r=await fetch('/api/'+rota,{method:corpo?'POST':'GET',headers:{'Content-Type':'application/json','x-admin':$('chave').value},body:corpo&&JSON.stringify(corpo)})
+  const d=await r.json(); if(!r.ok) throw Error(d.erro); return d
+}
+const acesso=rota=>api(rota,{email:$('email').value,senha:$('senha').value}).then(carregar).catch(erro)
+function aba(nome){
+  document.querySelectorAll('[data-painel]').forEach(p=>p.hidden=p.dataset.painel!==nome)
+  document.querySelectorAll('[data-aba]').forEach(b=>b.className=b.dataset.aba===nome?'atual':'')
+}
+document.querySelectorAll('[data-aba]').forEach(b=>b.onclick=()=>aba(b.dataset.aba)); aba('ligacao')
+function opcao(o={titulo:'',resposta:''}){
+  const f=document.createElement('fieldset')
+  f.innerHTML='<input placeholder="Título da opção"><textarea placeholder="Resposta do bot"></textarea><button>Remover opção</button>'
+  f.children[0].value=o.titulo; f.children[1].value=o.resposta; f.children[2].onclick=()=>f.remove(); $('opcoes').append(f)
+}
+function mostrar(d){
+  $('login').hidden=true; $('painel').hidden=false
+  $('info').textContent=(d.gratis&&d.ativo?'Acesso gratuito':d.ativo?'Assinatura ativa até '+new Date(d.ate).toLocaleDateString('pt'):'Assinatura inativa. Contacte o vendedor.')+' | WhatsApp: '+d.estado
+  $('qr').hidden=!d.qr; if(d.qr) $('qr').src=d.qr
+  $('btLigar').hidden=d.estado!=='desligado'; $('btDesligar').hidden=d.estado==='desligado'
+}
+const ver=()=>api('eu').then(mostrar)
+async function carregar(){
+  const d=await api('eu');mostrar(d)
+  for(const k of ['ligado','antilink']) $(k).checked=d.grupo[k]
+  for(const k of ['boasVindas','regras','despedida','palavras']) $(k).value=d.grupo[k]
+  $('saudacao').value=d.saudacao;$('opcoes').innerHTML='';d.opcoes.forEach(opcao)
+}
+const gravar=()=>api('menu',{saudacao:$('saudacao').value,opcoes:[...$('opcoes').children].map(f=>({titulo:f.children[0].value,resposta:f.children[1].value}))}).then(()=>avisar('Menu guardado')).catch(erro)
+const gravarGrupo=()=>api('grupo',{ligado:$('ligado').checked,antilink:$('antilink').checked,boasVindas:$('boasVindas').value,regras:$('regras').value,despedida:$('despedida').value,palavras:$('palavras').value}).then(()=>avisar('Grupos guardados')).catch(erro)
+async function clientes(){
+  try{const l=await api('admin');$('lista').innerHTML=''
+  for(const u of l){const p=document.createElement('fieldset')
+    p.textContent=u.email+(u.bloqueado?' (bloqueado)':' (ativo)')
+    for(const [t,dias] of [['Ativar / desbloquear',30],['Bloquear',0]]){const b=document.createElement('button');b.textContent=t
+      b.onclick=()=>api('admin/'+u.id,{dias}).then(clientes).catch(erro);p.append(b)}
+    $('lista').append(p)}}catch(e){erro(e)}
+}
+setInterval(()=>{if(!$('painel').hidden) ver().catch(()=>{})},3000)
+carregar().catch(()=>{})
+api('config').then(c=>$('admin').hidden=!c.admin)
+</script></html>
